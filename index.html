@@ -19,6 +19,8 @@
 body{background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,system-ui,sans-serif}
 main{max-width:440px;margin:auto;padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:12px}
 h1{font-size:20px;margin:0}
+#q{font:inherit;width:100%;box-sizing:border-box;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:8px 12px;-webkit-appearance:none;appearance:none}
+#q:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 select,button{font:inherit;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:8px 12px;touch-action:manipulation}
 button:focus-visible,select:focus-visible,a:focus-visible,#card:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -50,6 +52,7 @@ body{margin:0}
 <select id="group" aria-label="Waza-Gruppe"></select>
 <select id="kyu" aria-label="Kyu-Grad"></select>
 <label><input type="checkbox" id="open"> Nur noch nicht gewusste</label>
+<input type="search" id="q" placeholder="Suchen, z. B. Hüfte oder o soto" aria-label="Nach Stichwörtern suchen" autocomplete="off" autocorrect="off" autocapitalize="off" enterkeyhint="search">
 <div id="status"><span id="pos"></span><span id="known"></span></div>
 <div id="card" tabindex="0" role="button" aria-live="polite"></div>
 <div class="row"><button id="again">Nochmals üben</button><button id="got" class="primary">Gewusst</button></div>
@@ -68,13 +71,16 @@ $("kyu").add(new Option("Alle Kyu-Grade",""));
 let deck=[],i=0,back=false,armed=false;
 $("group").add(new Option("Alle Gruppen (100)",""));
 DATA.groups.forEach(g=>$("group").add(new Option(g.title+" ("+DATA.cards.filter(c=>c.g===g.key).length+")",g.key)));
-function build(){const g=$("group").value;deck=DATA.cards.filter(c=>(!g||c.g===g)&&(!$("kyu").value||c.k===$("kyu").value)&&(!$("open").checked||!known.has(c.name)));i=0;back=false;draw()}
+const norm=s=>s.toLowerCase().replace(/ß/g,"ss").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+DATA.cards.forEach(c=>{const g=DATA.groups.find(x=>x.key===c.g);c.s=norm([c.name,c.name.replace(/-/g," "),c.name.replace(/-/g,""),c.parts.flat().join(" "),c.sense,g.title,g.de,KYU[c.k],c.x?"verboten":""].join(" "))});
+const hit=c=>norm($("q").value).split(/\s+/).every(w=>c.s.includes(w));
+function build(){const g=$("group").value;deck=DATA.cards.filter(c=>(!g||c.g===g)&&hit(c)&&(!$("kyu").value||c.k===$("kyu").value)&&(!$("open").checked||!known.has(c.name)));i=0;back=false;draw()}
 function draw(anim){
  const el=$("card"),c=deck[i];
  $("known").textContent="Gewusst: "+known.size+" / "+DATA.cards.length;
  $("pos").textContent=c?"Karte "+(i+1)+" / "+deck.length:"";
  ["again","got","prev","next","shuffle"].forEach(x=>$(x).disabled=!c);
- if(!c){el.style.setProperty("--acc","#1d6b45");el.innerHTML='<div class="front"><h2>Keine Karten</h2><p class="sense">Für diese Auswahl ist nichts offen. Ändere die Filter oder entferne den Haken.</p></div>';return}
+ if(!c){el.style.setProperty("--acc","#1d6b45");el.innerHTML='<div class="front"><h2>Keine Karten</h2><p class="sense">Für diese Auswahl ist nichts offen. Ändere die Suche oder die Filter, oder entferne den Haken.</p></div>';return}
  const g=DATA.groups.find(x=>x.key===c.g);
  document.body.style.setProperty("--acc",g.col);el.style.setProperty("--acc",g.col);
  const head='<div><span class="waza">'+g.title+" "+c.n+"</span><small>"+g.de+(known.has(c.name)?" · gewusst":"")+'</small><span class="kyu">'+(c.k>"5"?"Ohne Kyu · ":"")+KYU[c.k]+"</span></div>";
@@ -96,6 +102,8 @@ document.addEventListener("keydown",e=>{if(e.target.closest("select,input,button
  if(e.key==="ArrowRight")go(1);else if(e.key==="ArrowLeft")go(-1);else if(e.key===" "||e.key==="Enter"){e.preventDefault();flip()}});
 $("prev").onclick=()=>go(-1);$("next").onclick=()=>go(1);$("got").onclick=()=>mark(true);$("again").onclick=()=>mark(false);
 $("kyu").onchange=$("group").onchange=$("open").onchange=build;
+$("q").oninput=build;
+$("q").onkeydown=e=>{if(e.key==="Enter")e.target.blur()};
 $("shuffle").onclick=()=>{for(let k=deck.length-1;k>0;k--){const j=Math.random()*(k+1)|0;[deck[k],deck[j]]=[deck[j],deck[k]]}i=0;back=false;draw()};
 $("reset").onclick=()=>{const b=$("reset");if(!armed){armed=true;b.textContent="Wirklich löschen?";setTimeout(()=>{armed=false;b.textContent="Fortschritt löschen"},3000);return}
  armed=false;b.textContent="Fortschritt löschen";known.clear();save();build()};
